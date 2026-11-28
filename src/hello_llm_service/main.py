@@ -21,7 +21,5 @@ def extract(
 ) -> PurchaseRequest:
     try:
         return llm.extract(body.email_text)
-    except ValidationError as e:
-        raise HTTPException(
-            status_code=422, detail=f"Model output failed validation: {e}"
-        )
+    except HTTPException as e:
+        raise {e}

@@ -1,5 +1,7 @@
+import time
+
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from pydantic import ValidationError
 
 from hello_llm_service.models import PurchaseRequest
@@ -10,9 +12,14 @@ SYSTEM_PROMPT = (
     "Use the email's Date header to resolve relative dates. "
     "Never invent a date; use null if none is stated."
 )
+MAX_ATTEMPTS = 3
 
 
 class ModelOutputError(Exception):
+    pass
+
+
+class UpstreamUnavailableError(Exception):
     pass
 
 
@@ -21,22 +28,38 @@ class LLMClient:
         settings = get_settings()
         self._client = genai.Client(api_key=settings.gemini_api_key)
         self._model = settings.gemini_model
+        self._config = types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            response_schema=PurchaseRequest,
+            temperature=0.0,
+        )
 
     def extract(self, email_text: str) -> PurchaseRequest:
-        response = self._client.models.generate_content(
-            model=self._model,
-            contents=email_text,
-            config=types.GenerateContentConfig(
-                system_instruction=SYSTEM_PROMPT,
-                response_mime_type="application/json",
-                response_schema=PurchaseRequest,
-                temperature=0.0,
-            ),
-        )
+        response = self._call_model(email_text)
         try:
             return PurchaseRequest.model_validate_json(response.text)
         except ValidationError as e:
             raise ModelOutputError(f"Model output failed validation: {e}") from e
+
+    def _call_model(self, contents: str):
+        last_error: Exception | None = None
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                return self._client.models.generate_content(
+                    model=self._model, contents=contents, config=self._config
+                )
+            except errors.ServerError as e:
+                last_error = e
+            except errors.ClientError as e:
+                if e.code != 429:
+                    raise
+                last_error = e
+            if attempt < MAX_ATTEMPTS:
+                time.sleep(2**attempt)
+        raise UpstreamUnavailableError(
+            "Gemini unavailable after retries"
+        ) from last_error
 
 
 def get_llm_client() -> LLMClient:
