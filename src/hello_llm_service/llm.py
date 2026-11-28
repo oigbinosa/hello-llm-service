@@ -38,9 +38,17 @@ class LLMClient:
     def extract(self, email_text: str) -> PurchaseRequest:
         response = self._call_model(email_text)
         try:
-            return PurchaseRequest.model_validate_json(response.text)
-        except ValidationError as e:
-            raise ModelOutputError(f"Model output failed validation: {e}") from e
+            return self._validate(response)
+        except ValidationError as first_error:
+            retry_prompt = (
+                f"{email_text}\n\nYour previous answer failed validation:\n{first_error}\n"
+                "Return corrected JSON only."
+            )
+            response = self._call_model(retry_prompt)
+            try:
+                return self._validate(response)
+            except ValidationError as e:
+                raise ModelOutputError(f"Model output failed validation: {e}") from e
 
     def _call_model(self, contents: str):
         last_error: Exception | None = None
@@ -60,6 +68,10 @@ class LLMClient:
         raise UpstreamUnavailableError(
             "Gemini unavailable after retries"
         ) from last_error
+
+    def _validate(self, response) -> PurchaseRequest:
+        # usage_tracker.record(self._model, response.usage_metadata)
+        return PurchaseRequest.model_validate_json(response.text)
 
 
 def get_llm_client() -> LLMClient:
