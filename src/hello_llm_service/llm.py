@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from hello_llm_service.models import PurchaseRequest
 from hello_llm_service.settings import get_settings
+from hello_llm_service.usage import usage_tracker
 
 SYSTEM_PROMPT = (
     "Extract the purchase details from this supplier or internal email. "
@@ -24,10 +25,10 @@ class UpstreamUnavailableError(Exception):
 
 
 class LLMClient:
-    def __init__(self) -> None:
-        settings = get_settings()
-        self._client = genai.Client(api_key=settings.gemini_api_key)
-        self._model = settings.gemini_model
+    def __init__(self, genai_client=None, model: str | None = None) -> None:
+        settings = get_settings() if genai_client is None or model is None else None
+        self._client = genai_client or genai.Client(api_key=settings.gemini_api_key)
+        self._model = model or settings.gemini_model
         self._config = types.GenerateContentConfig(
             system_instruction=SYSTEM_PROMPT,
             response_mime_type="application/json",
@@ -70,7 +71,7 @@ class LLMClient:
         ) from last_error
 
     def _validate(self, response) -> PurchaseRequest:
-        # usage_tracker.record(self._model, response.usage_metadata)
+        usage_tracker.record(self._model, response.usage_metadata)
         return PurchaseRequest.model_validate_json(response.text)
 
 

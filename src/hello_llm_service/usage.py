@@ -31,7 +31,7 @@ class UsageTracker:
     def record(self, model: str, usage) -> None:
         settings = get_settings()
         input_tokens = usage.prompt_token_count or 0
-        output_tokens = (usage.candidates_token_count or 0)(
+        output_tokens = (usage.candidates_token_count or 0) + (
             usage.thoughts_token_count or 0
         )
         cost = (
