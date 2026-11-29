@@ -2,6 +2,9 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+input_price_per_m: float = 0.0  # USD per 1M input tokens
+output_price_per_m: float = 0.0  # USD per 1M output tokens
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env")
