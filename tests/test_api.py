@@ -36,6 +36,12 @@ def test_health_returns_ok():
     assert response.json() == {"status": "ok"}
 
 
+def test_usage_returns_fields():
+    response = client.get("/usage")
+    assert response.status_code == 200
+    assert response.json()["calls"] == 0
+
+
 def test_upstream_outage_returns_503():
     app.dependency_overrides[get_llm_client] = lambda: OverloadedLLM()
     try:
